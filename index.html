@@ -64,12 +64,28 @@
       cursor: not-allowed;
     }
 
-    /* La scène AR occupe toute la fenêtre */
+    /* La vidéo réelle de la caméra doit rester visible derrière la scène 3D. */
+    video {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      object-fit: cover !important;
+      z-index: 0 !important;
+    }
+
+    /* La scène A-Frame et son canvas doivent être transparents. */
     a-scene {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
+      z-index: 1;
+      background: transparent !important;
+    }
+
+    a-scene canvas {
+      background: transparent !important;
     }
   </style>
 </head>
@@ -86,7 +102,7 @@
     mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: no; uiScanning: yes; uiError: yes;"
     embedded
     color-space="sRGB"
-    renderer="colorManagement: true"
+    renderer="colorManagement: true; alpha: true"
     vr-mode-ui="enabled: false"
     device-orientation-permission-ui="enabled: false">
 
