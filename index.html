@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Affiche augmentée – Patrimoine Musgum</title>
+
+  <!-- Bibliothèques nécessaires à l'expérience -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://unpkg.com/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      background: #111;
+    }
+
+    #titre, #etat, #aide {
+      position: fixed;
+      z-index: 10;
+      left: 12px;
+      right: 12px;
+      color: white;
+      text-align: center;
+      text-shadow: 0 2px 5px #000;
+      pointer-events: none;
+    }
+    #titre {
+      top: 12px;
+      font-size: clamp(15px, 3vw, 21px);
+      font-weight: bold;
+    }
+    #etat {
+      top: 44px;
+      font-size: 14px;
+    }
+    #aide {
+      bottom: 15px;
+      font-size: 13px;
+    }
+
+    #audioBtn {
+      position: fixed;
+      z-index: 20;
+      left: 50%;
+      bottom: 45px;
+      transform: translateX(-50%);
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 8px;
+      background: #f2c14e;
+      color: #222;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    #audioBtn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* La scène AR occupe toute la fenêtre */
+    a-scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="titre">À LA DÉCOUVERTE DU PATRIMOINE MUSGUM</div>
+  <div id="etat" role="status" aria-live="polite">
+    Initialisation de l'expérience… Autorisez l'accès à la caméra.
+  </div>
+  <div id="aide">Présentez l'image des cases obus Musgum devant la caméra.</div>
+  <button id="audioBtn" type="button" disabled>Écouter la présentation</button>
+
+  <a-scene
+    mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: no; uiScanning: yes; uiError: yes;"
+    embedded
+    color-space="sRGB"
+    renderer="colorManagement: true"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false">
+
+    <a-assets>
+      <a-asset-item id="modele" src="./modele.glb"></a-asset-item>
+    </a-assets>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- Le contenu est rattaché à la première image cible compilée -->
+    <a-entity id="cible" mindar-image-target="targetIndex: 0">
+      <a-entity light="type: ambient; intensity: 1.1"></a-entity>
+      <a-entity light="type: directional; intensity: 0.8" position="1 2 1"></a-entity>
+
+      <a-gltf-model
+        id="modele3D"
+        src="#modele"
+        position="0 0 0.1"
+        rotation="0 0 0"
+        scale="0.3 0.3 0.3"
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 8000; easing: linear">
+      </a-gltf-model>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    (() => {
+      const scene = document.querySelector("a-scene");
+      const cible = document.getElementById("cible");
+      const audio = new Audio("./son.mp3");
+      const audioBtn = document.getElementById("audioBtn");
+      const etat = document.getElementById("etat");
+
+      let afficheDetectee = false;
+      audio.preload = "auto";
+      audio.loop = false;
+
+      function afficherEtat(message) {
+        etat.textContent = message;
+      }
+
+      function arreterAudio() {
+        audio.pause();
+        audio.currentTime = 0;
+        audioBtn.textContent = "Écouter la présentation";
+      }
+
+      async function lancerAudioDepuisDetection() {
+        try {
+          await audio.play();
+          audioBtn.textContent = "Réécouter la présentation";
+          afficherEtat("Affiche détectée ! Le modèle 3D apparaît et la présentation audio démarre.");
+        } catch (erreur) {
+          // Les navigateurs peuvent bloquer la lecture automatique sans interaction.
+          afficherEtat("Affiche détectée ! Appuyez sur « Écouter la présentation » pour lancer le son.");
+          console.warn("Lecture automatique bloquée par le navigateur :", erreur);
+        }
+      }
+
+      audioBtn.addEventListener("click", async () => {
+        if (!afficheDetectee) {
+          afficherEtat("Présentez d'abord l'affiche devant la caméra.");
+          return;
+        }
+
+        try {
+          if (audio.paused) {
+            await audio.play();
+            audioBtn.textContent = "Mettre en pause";
+            afficherEtat("Présentation audio en cours…");
+          } else {
+            audio.pause();
+            audioBtn.textContent = "Reprendre la présentation";
+            afficherEtat("Présentation audio en pause.");
+          }
+        } catch (erreur) {
+          afficherEtat("Lecture impossible. Vérifiez que le fichier son.mp3 est présent.");
+          console.error("Erreur de lecture audio :", erreur);
+        }
+      });
+
+      audio.addEventListener("ended", () => {
+        audioBtn.textContent = "Réécouter la présentation";
+        if (afficheDetectee) afficherEtat("Présentation terminée. Vous pouvez réécouter le son.");
+      });
+
+      // MindAR déclenche ces événements sur l'entité portant mindar-image-target.
+      cible.addEventListener("targetFound", () => {
+        afficheDetectee = true;
+        audioBtn.disabled = false;
+        afficherEtat("Affiche détectée ! Chargement de la présentation audio…");
+        lancerAudioDepuisDetection();
+      });
+
+      cible.addEventListener("targetLost", () => {
+        afficheDetectee = false;
+        arreterAudio();
+        audioBtn.disabled = true;
+        afficherEtat("Affiche perdue. Repositionnez-la devant la caméra.");
+      });
+
+      scene.addEventListener("arReady", () => {
+        afficherEtat("Caméra prête. Présentez l'affiche devant elle.");
+      });
+
+      scene.addEventListener("arError", (evenement) => {
+        const detail = evenement.detail || {};
+        const erreur = detail.error || detail;
+        const nom = erreur && erreur.name ? erreur.name : "";
+        console.error("Erreur de démarrage MindAR :", evenement);
+
+        if (nom === "NotFoundError" || nom === "DevicesNotFoundError") {
+          afficherEtat("Aucune caméra détectée. Vérifiez que la webcam fonctionne et qu'elle est connectée.");
+        } else if (nom === "NotAllowedError" || nom === "PermissionDeniedError") {
+          afficherEtat("Accès à la caméra refusé. Autorisez la caméra dans Chrome et dans Windows.");
+        } else if (nom === "NotReadableError" || nom === "TrackStartError") {
+          afficherEtat("Caméra occupée ou inaccessible. Fermez les autres applications qui l'utilisent.");
+        } else {
+          afficherEtat("MindAR n'a pas pu démarrer. Vérifiez la caméra, la connexion et la console Chrome.");
+        }
+      });
+
+      scene.addEventListener("loaded", () => {
+        console.log("Scène A-Frame chargée.");
+      });
+
+      window.addEventListener("error", (evenement) => {
+        console.error("Erreur JavaScript :", evenement.message, evenement.filename, evenement.lineno);
+      });
+
+      window.addEventListener("unhandledrejection", (evenement) => {
+        console.error("Promesse rejetée :", evenement.reason);
+      });
+    })();
+  </script>
+</body>
+</html>
